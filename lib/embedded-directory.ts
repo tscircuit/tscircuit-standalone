@@ -39,7 +39,7 @@ export async function restoreEmbeddedDirectory(
   const staging = await mkdtemp(`${destination}.staging-`)
   try {
     // The signed executable supplies the archive; extract only into a fresh directory.
-    await new Bun.Archive(Bun.file(bundle.archive)).extract(staging)
+    await new Bun.Archive(await Bun.file(bundle.archive).bytes()).extract(staging)
     const metadata = JSON.parse(
       await readFile(join(staging, ".tsci-cache.json"), "utf8"),
     ) as CacheMetadata
