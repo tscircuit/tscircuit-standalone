@@ -31,7 +31,10 @@ export async function restoreEmbeddedDirectory(
   if (Bun.version !== bundle.bunVersion)
     throw new Error("Embedded cache and Bun runtime versions differ")
   const marker = join(destination, ".tsci-ready")
-  if (await Bun.file(marker).exists()) return destination
+  const hasMatchingMarker = async () =>
+    (await Bun.file(marker).exists()) &&
+    (await Bun.file(marker).text()) === bundle.id
+  if (await hasMatchingMarker()) return destination
   await mkdir(dirname(destination), { recursive: true })
   const staging = await mkdtemp(`${destination}.staging-`)
   try {
@@ -48,15 +51,16 @@ export async function restoreEmbeddedDirectory(
       metadata.links,
     )) {
       const linkPath = join(staging, safeRelative(name))
-      const resolved = safeRelative(
-        posix.normalize(posix.join(posix.dirname(name), target)),
-      )
       if (
+        !target ||
         target.includes("\\") ||
         target.includes(":") ||
         posix.isAbsolute(target)
       )
         throw new Error(`Invalid cache link: ${name}`)
+      const resolved = safeRelative(
+        posix.normalize(posix.join(posix.dirname(name), target)),
+      )
       await mkdir(dirname(linkPath), { recursive: true })
       if (process.platform === "win32") {
         // Junctions don't need developer mode / symlink privileges. Point to the
@@ -71,7 +75,10 @@ export async function restoreEmbeddedDirectory(
       await rename(staging, destination)
     } catch (error) {
       // Another process may have populated this version while we extracted it.
-      if (!(await Bun.file(marker).exists())) throw error
+      if (await hasMatchingMarker()) return destination
+      // Otherwise destination holds a stale bundle id; replace it.
+      await rm(destination, { recursive: true, force: true })
+      await rename(staging, destination)
     }
   } finally {
     await rm(staging, { recursive: true, force: true })

@@ -125,13 +125,21 @@ export const adaptDatasheetPart = (
       throw new Error(`Duplicate physical terminal ${pin.pin_number}`)
     // Core uses numeric source-port keys. Package coordinates remain aliases
     // so Footprinter copper and authored selectors retain their physical IDs.
-    const number = /^\d+$/.test(pin.pin_number)
-      ? pin.pin_number
-      : String(namedOrdinals.get(pin.pin_number) ?? nextNumber++)
+    const normalizedNumericPin = /^\d+$/.test(pin.pin_number)
+      ? String(Number(pin.pin_number))
+      : undefined
+    const number =
+      normalizedNumericPin ??
+      String(namedOrdinals.get(pin.pin_number) ?? nextNumber++)
     const key = `pin${number}`
+    if (Object.hasOwn(pinLabels, key))
+      throw new Error(`Duplicate physical terminal ${pin.pin_number}`)
     physicalPins.set(pin.pin_number, key)
+    if (normalizedNumericPin && normalizedNumericPin !== pin.pin_number) {
+      physicalPins.set(normalizedNumericPin, key)
+    }
     const aliases = [
-      ...(/^\d+$/.test(pin.pin_number) ? [] : [pin.pin_number]),
+      ...(normalizedNumericPin ? [] : [pin.pin_number]),
       ...pin.name,
     ]
     pinLabels[key] = [...new Set(aliases.map((alias) => selectors.get(alias)!))]
@@ -144,15 +152,15 @@ export const adaptDatasheetPart = (
     const physical = physicalPins.get(key.replace(/^pin/, ""))
     const pins = physical
       ? [physical]
-      : key in pinLabels
+      : Object.hasOwn(pinLabels, key)
         ? [key]
-        : `pin${key}` in pinLabels
+        : Object.hasOwn(pinLabels, `pin${key}`)
           ? [`pin${key}`]
           : (originalAliases.get(key) ?? [])
     if (!pins.length) throw new Error(`pinAttributes refer to an unmapped pin ${key}`)
     for (const pin of pins) {
       if (
-        pin in pinAttributes &&
+        Object.hasOwn(pinAttributes, pin) &&
         JSON.stringify(pinAttributes[pin]) !== JSON.stringify(attributes)
       ) {
         throw new Error(`Conflicting pinAttributes for ${pin}`)

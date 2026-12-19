@@ -192,7 +192,12 @@ export const parseBundledPart = (value: unknown): BundledPart => {
       return invalidCatalog("datasheetUrls must be an array")
     const datasheetUrls = inputProvenance.datasheetUrls.map((value) => {
       const url = readString(value, "datasheetUrl")
-      const parsed = new URL(url)
+      let parsed: URL
+      try {
+        parsed = new URL(url)
+      } catch {
+        return invalidCatalog("datasheetUrl must be a public HTTPS reference")
+      }
       if (
         parsed.protocol !== "https:" ||
         parsed.username ||
@@ -208,6 +213,13 @@ export const parseBundledPart = (value: unknown): BundledPart => {
       datasheetUrls: Object.freeze(datasheetUrls),
     })
   } else {
+    if (
+      Object.keys(inputProvenance).some(
+        (key) => !["repository", "commit", "path", "license"].includes(key),
+      )
+    ) {
+      return invalidCatalog("unsupported source provenance field")
+    }
     const repository = readString(inputProvenance.repository, "source repository")
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
       return invalidCatalog("source repository must be owner/repository")
@@ -217,7 +229,12 @@ export const parseBundledPart = (value: unknown): BundledPart => {
       return invalidCatalog("source commit must be an exact Git SHA")
     }
     const path = readString(inputProvenance.path, "source path")
-    if (!/^[A-Za-z0-9_./-]+$/.test(path) || path.split("/").includes("..")) {
+    if (
+      !/^[A-Za-z0-9_./-]+$/.test(path) ||
+      path
+        .split("/")
+        .some((segment) => !segment || segment === "." || segment === "..")
+    ) {
       return invalidCatalog("source path must be a repository-relative file path")
     }
     if (inputProvenance.license !== "MIT") {
