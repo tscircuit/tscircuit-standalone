@@ -114,7 +114,8 @@ describe("restoreEmbeddedDirectory", () => {
     const dir = mkdtempSync(join(tmpdir(), "standalone-embedded-"))
     try {
       const archivePath = join(dir, "bundle.tar.gz")
-      const archive = new Bun.Archive(
+      await Bun.Archive.write(
+        archivePath,
         {
           ".tsci-cache.json": JSON.stringify({
             bunVersion: Bun.version,
@@ -125,7 +126,6 @@ describe("restoreEmbeddedDirectory", () => {
         },
         { compress: "gzip" },
       )
-      await Bun.write(archivePath, archive)
 
       const destination = join(dir, "cache-dir")
       await restoreEmbeddedDirectory(
